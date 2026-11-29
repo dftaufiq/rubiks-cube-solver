@@ -17,7 +17,7 @@ import { join } from 'node:path';
 
 // Node budget deterministik per kubus untuk pencarian pemendekan (di luar
 // solusi pertama yang cepat). Disetel dari hasil ukur lokal (lihat laporan).
-const NODES_PER_CUBE = 50000000;
+const NODES_PER_CUBE = 12000000; // per sisi (kubus + invers), total ~24M/kubus
 
 // ---------------------------------------------------------------- model kubus
 // Facelet string Kociemba: 54 huruf, faces U R F D L B, 9 facelet per face.
@@ -116,6 +116,19 @@ class Cube {
 }
 
 const moveName = (m: number): string => FACES[(m / 3) | 0] + ['', '2', "'"][m % 3];
+// Invers kubus (posisi cubie dibalik): menyelesaikan invers = menyelesaikan
+// kubus asal dengan move invers. Memberi sampel two-phase kedua yang independen.
+function inverseCube(c: Cube): Cube {
+  const r = new Cube();
+  for (let i = 0; i < 8; i++) { r.cp[c.cp[i]] = i; r.co[c.cp[i]] = (3 - c.co[i]) % 3; }
+  for (let i = 0; i < 12; i++) { r.ep[c.ep[i]] = i; r.eo[c.ep[i]] = c.eo[i]; }
+  return r;
+}
+// Invers urutan move: balik urutan, tiap move di-invers (power p -> (3-p)%3).
+function invertMoves(moves: number[]): number[] {
+  const invPower = [2, 1, 0]; // quarter <-> counter-quarter, half = dirinya sendiri
+  return moves.slice().reverse().map((m) => ((m / 3) | 0) * 3 + invPower[m % 3]);
+}
 
 // ---------------------------------------------------------------- koordinat
 const cnk = (n: number, k: number): number => {
@@ -416,13 +429,23 @@ for (const id of readdirSync(IN_DIR).sort()) {
   const cube = Cube.fromFacelets(readFileSync(join(IN_DIR, id, 'cube.txt'), 'utf8').trim());
   if (cube === null) throw new Error(`${id}/cube.txt names no cube`);
   // 1) Solusi pertama yang cepat (jaminan jawaban valid, seperti baseline).
-  let answer = solveCube(cube, { maxLength: 22, first: true }).moves;
-  if (answer === null) answer = solveCube(cube, { maxLength: 26, first: true }).moves;
-  if (answer === null) answer = solveCube(cube, { maxLength: 30, first: true }).moves;
-  // 2) Pemendekan: cari solusi yang strictly lebih pendek dengan budget node tetap.
-  if (answer !== null && answer.length > 0) {
-    const shorter = solveCube(cube, { maxLength: answer.length - 1, nodes: NODES_PER_CUBE, first: false });
-    if (shorter.moves !== null) answer = shorter.moves;
+  const solveOne = (cb: Cube): number[] | null => {
+    let ans = solveCube(cb, { maxLength: 22, first: true }).moves;
+    if (ans === null) ans = solveCube(cb, { maxLength: 26, first: true }).moves;
+    if (ans === null) ans = solveCube(cb, { maxLength: 30, first: true }).moves;
+    // 2) Pemendekan: cari solusi yang strictly lebih pendek dengan budget node tetap.
+    if (ans !== null && ans.length > 0) {
+      const shorter = solveCube(cb, { maxLength: ans.length - 1, nodes: NODES_PER_CUBE, first: false });
+      if (shorter.moves !== null) ans = shorter.moves;
+    }
+    return ans;
+  };
+  // Dua sisi: kubus asal + kubus invers (sampel two-phase independen), ambil terpendek.
+  let answer = solveOne(cube);
+  const invAnswer = solveOne(inverseCube(cube));
+  if (invAnswer !== null) {
+    const invMoves = invertMoves(invAnswer);
+    if (answer === null || invMoves.length < answer.length) answer = invMoves;
   }
   mkdirSync(join(OUT_DIR, id), { recursive: true });
   writeFileSync(join(OUT_DIR, id, 'solution.txt'), (answer ?? []).map(moveName).join(' ') + '\n');
