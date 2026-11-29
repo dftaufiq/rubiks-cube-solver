@@ -11,7 +11,9 @@ Two-phase Kociemba solver for the make.fun bounty
   permutation pruning tables).
 - Unlike the house baseline (first solution ≤ 22 moves), this solver keeps
   searching for a strictly shorter solution with a fixed deterministic
-  node budget per cube (50M nodes) — so two runs are byte-identical.
+  node budget per cube — so two runs are byte-identical.
+- It solves each cube twice: the cube itself and its inverse (an independent
+  two-phase sample), and keeps the shorter of the two solutions.
 
 ## Usage (as graded)
 
@@ -30,15 +32,18 @@ MAKEFUN_INPUT_DIR=practice/input MAKEFUN_OUTPUT_DIR=out node main.ts
 | version | score | avg moves | wall |
 |---|---|---|---|
 | house baseline two-phase 1.0.0 | 564,967 | 21.8 | 1.9 s |
-| this solver, 1M nodes/cube | 625,807 | 20.4 | 2.7 s |
-| this solver, 10M nodes/cube | 653,831 | 20.1 | 6.6 s |
-| this solver, 30M nodes/cube | 662,198 | 19.9 | 15.6 s |
-| this solver, 50M nodes/cube | **670,078** | **19.7** | **25.2 s** |
+| this solver, 1M nodes/cube, 1 side | 625,807 | 20.4 | 2.7 s |
+| this solver, 10M nodes/cube, 1 side | 653,831 | 20.1 | 6.6 s |
+| this solver, 30M nodes/cube, 1 side | 662,198 | 19.9 | 15.6 s |
+| this solver, 50M nodes/cube, 1 side | 670,078 | 19.7 | 25.2 s |
+| this solver, 25M nodes/side, 2 sides | 686,184 | 19.0 | ~26 s CPU (40 s wall under load) |
+| this solver (FINAL), 12M nodes/side, 2 sides | **671,393** | **19.3** | **13.4 s** |
 
-Random 16–18-move scrambles (kit generator, 2 seeds × 10 cubes):
-718,600 (avg 19.0 moves) and 696,408 (avg 19.6 moves), 10/10 solved each,
-~24–25 s per set — well under the 60 s wall. Determinism verified: two runs
-produce byte-identical outputs.
+Random 16–18-move scrambles (kit generator, 2 seeds × 10 cubes, final code):
+719,227 (avg 19.0 moves, seed 12345) — the scored set is hidden, practice is
+one sample. Determinism verified: two runs produce byte-identical outputs.
+Budget chosen for timeout safety: 13 s of CPU leaves a ~4× margin under the
+60 s wall even if the grader's CPU is much slower (a timeout scores 0).
 
 ## License
 
